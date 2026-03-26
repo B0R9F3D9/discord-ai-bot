@@ -25,5 +25,6 @@ export const MAX_TOKENS: Record<string, LengthConfig> = {
 export type AppEnv = {
   Bindings: {
     AI: Ai;
+    DISCORD_TOKEN: string;
   };
 };

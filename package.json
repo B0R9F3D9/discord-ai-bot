@@ -8,7 +8,8 @@
     "deploy": "wrangler deploy --minify",
     "dev": "wrangler dev",
     "log": "wrangler tail",
-    "type-gen": "wrangler types"
+    "type-gen": "wrangler types",
+    "env": "wrangler secret bulk .env"
   },
   "dependencies": {
     "discord-api-types": "^0.38.42",
