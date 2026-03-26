@@ -11,8 +11,7 @@ import {
   runAI,
 } from "./_shared";
 
-const SYSTEM_PROMPT =
-  "You are a helpful AI assistant. Answer questions concisely and accurately.";
+const SYSTEM_PROMPT = "You are a helpful AI assistant. Answer questions concisely and accurately.";
 
 export const command_ask = factory.command(
   new Command("ask", "Ask AI a question").options(
@@ -50,7 +49,11 @@ export const command_ask = factory.command(
           maxTokens: lengthConfig.tokens,
         });
 
-        console.log("✅ Ask complete", { user: username, duration: durationMs, chars: text.length });
+        console.log("✅ Ask complete", {
+          user: username,
+          duration: durationMs,
+          chars: text.length,
+        });
         await c.followup({
           content: `👤 **<@${userId ?? "user"}>** asked: \`${question}\`\n\n${text}\n\n${formatResponseFooter(modelConfig.label, durationMs, lengthConfig.label)}`,
         });
