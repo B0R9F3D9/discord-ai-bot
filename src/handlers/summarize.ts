@@ -8,60 +8,28 @@ import {
   formatThinkingMessage,
   formatResponseFooter,
   runAI,
+  fetchMessagesRateLimited,
 } from "./_shared";
 
-const DISCORD_API_BASE = "https://discord.com/api/v10";
 const SYSTEM_PROMPT =
   "You are a helpful assistant. Given a list of messages, " +
   "provide exactly N concise bullet points summarizing the key topics and discussions. " +
   "When a bullet point relates to a specific person, tag them using Discord format:" +
-  "<@USER_ID> (e.g., <@123456789>). Use the user IDs provided in the message.";
+  "<@USER_ID> (e.g., <@123456789>). Use the user IDs provided in the message. " +
+  "IMPORTANT: Each bullet point MUST include a link to the message where that topic was discussed. " +
+  "Use the message links provided in the format: [message](https://discord.com/channels/...).";
 
-async function fetchMessages(
-  token: string,
+function formatMessagesForSummary(
+  messages: APIMessage[],
+  guildId: string,
   channelId: string,
-  before: string | undefined,
-  after: string | undefined,
-): Promise<APIMessage[]> {
-  const allMessages: APIMessage[] = [];
-  const maxRequests = 5;
-  const limit = 100;
-
-  let cursor: string | undefined;
-
-  for (let i = 0; i < maxRequests; i++) {
-    const params = new URLSearchParams();
-    params.set("limit", limit.toString());
-
-    const useAfter = !!after;
-    if (after && !cursor) params.set("after", after);
-    else if (before && !cursor) params.set("before", before);
-    else if (cursor) params.set(useAfter ? "after" : "before", cursor);
-
-    const url = `${DISCORD_API_BASE}/channels/${channelId}/messages?${params.toString()}`;
-    const res = await fetch(url, {
-      headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
-    });
-
-    if (!res.ok) {
-      throw new Error(`Discord API error: ${res.status} - ${await res.text()}`);
-    }
-
-    const messages: APIMessage[] = await res.json();
-    if (messages.length === 0) break;
-
-    allMessages.push(...messages);
-    if (messages.length < limit) break;
-    cursor = messages[messages.length - 1]?.id;
-  }
-
-  if (after) return allMessages.reverse().filter((m) => Number(m.id) >= Number(after));
-  if (before) return allMessages.filter((m) => Number(m.id) <= Number(before));
-  return allMessages;
-}
-
-function formatMessagesForSummary(messages: APIMessage[]): string {
-  return messages.map((m) => `<@${m.author?.id}>: ${m.content}`).join("\n");
+): string {
+  return messages
+    .map(
+      (m) =>
+        `<@${m.author?.id}>: ${m.content} [link](https://discord.com/channels/${guildId}/${channelId}/${m.id})`,
+    )
+    .join("\n");
 }
 
 export const command_summarize = factory.command(
@@ -97,19 +65,20 @@ export const command_summarize = factory.command(
       try {
         await c.followup({ content: formatThinkingMessage(modelConfig.label) });
 
-        const messages = await fetchMessages(c.env.DISCORD_TOKEN, channelId!, before, after);
-        if (messages.length === 0) {
-          await c.followup({ content: "⚠️ No messages found in the specified range." });
-          return;
-        }
+        const messages = await fetchMessagesRateLimited(c.env.DISCORD_TOKEN, channelId!, {
+          before,
+          after,
+        });
+        if (messages.length === 0)
+          return await c.followup({ content: "⚠️ No messages found in the specified range." });
 
-        const prompt = formatMessagesForSummary(messages);
+        const guildId = c.interaction.guild_id ?? "me";
+        const prompt = formatMessagesForSummary(messages, guildId, channelId!);
 
         const userPrompt = userInput
           ? `ATTENTION: ALWAYS FOLLOW: "${userInput}".\n\nSummarize into exactly ${limit} bullet points:\n\n${prompt}`
           : `Summarize the following messages into exactly ${limit} bullet points:\n\n${prompt}`;
 
-        const guildId = c.interaction.guild_id ?? "me";
         const fromLink = `[from message](https://discord.com/channels/${guildId}/${channelId}/${messages[0]!.id})`;
         const toLink = `[to message](https://discord.com/channels/${guildId}/${channelId}/${messages.at(-1)!.id})`;
         const rangeHeader = [fromLink, toLink].filter(Boolean).join(" | ");
